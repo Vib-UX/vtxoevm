@@ -1,0 +1,20 @@
+{
+  "name": "vtxoevm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deploying agents on EVM using VTXO",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test test-js/*.test.ts",
+    "demo": "node --disable-warning=ExperimentalWarning --experimental-strip-types src/demo.ts",
+    "start": "node --disable-warning=ExperimentalWarning --experimental-strip-types src/server.ts",
+    "signet": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/signet.ts --deploy"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@tachibtc/tachi-sdk-ts": "^0.3.0",
+    "viem": "^2.45.0"
+  }
+}
