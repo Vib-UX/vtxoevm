@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VtxoEVM</title>
+    <style>
+      :root { color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif; }
+      body { margin: 0 auto; max-width: 42rem; padding: 2rem 1.25rem 4rem; line-height: 1.45; }
+      h1 { margin-bottom: 0.25rem; }
+      p.lead { margin-top: 0; }
+      form, section { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
+      label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
+      input, button { font: inherit; padding: 0.45rem 0.6rem; }
+      button { width: fit-content; cursor: pointer; }
+      pre { overflow: auto; padding: 0.75rem; background: #f4f4f1; }
+      .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      a { color: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>VtxoEVM</h1>
+    <p class="lead">Deploying agents on EVM using VTXO</p>
+    <p>A Lightning payment authorizes an agent. Tachi deploys the mandate and charges gas from virtual outputs. The agent can swap only inside that mandate.</p>
+    <section id="arkade">
+      <h2>Arkade wallet</h2>
+      <p id="arkadeStatus">Checking the attached wallet.</p>
+    </section>
+    <form id="deploy">
+      <label>Sat cap <input name="capSats" value="50000" /></label>
+      <label>Max swap amount <input name="maxAmount" value="1000000" /></label>
+      <label>Token in <input name="tokenIn" value="0x036CbD53842c5426634e7929541eC2318f3dCF7e" /></label>
+      <label>Token out <input name="tokenOut" value="0x4200000000000000000000000000000000000006" /></label>
+      <button type="submit">Request deploy</button>
+    </form>
+    <section id="pay" hidden>
+      <h2>Payment required</h2>
+      <p id="invoice"></p>
+      <div class="row">
+        <button type="button" id="demoPay">Pay with the local wallet</button>
+      </div>
+      <label>Preimage <input id="preimage" /></label>
+      <button type="button" id="redeem">Redeem and deploy</button>
+    </section>
+    <section id="agent" hidden>
+      <h2>Agent</h2>
+      <div class="row">
+        <button type="button" id="allowSpend">Spend 1000 sats</button>
+        <button type="button" id="rejectSpend">Spend over the cap</button>
+        <button type="button" id="allowSwap">Swap inside the max</button>
+        <button type="button" id="rejectSwap">Swap over the max</button>
+      </div>
+    </section>
+    <pre id="out">Waiting.</pre>
+    <script>
+      const arkadeStatus = document.querySelector("#arkadeStatus");
+      fetch("/v1/arkade").then((response) => response.json()).then((wallet) => {
+        if (!wallet.attached) {
+          arkadeStatus.textContent = "No Arkade wallet is attached.";
+          return;
+        }
+        arkadeStatus.replaceChildren(
+          document.createTextNode(wallet.sats + " sats are in this wallet. "),
+          link(wallet.depositUrl, "Deposit"),
+          document.createTextNode(" · "),
+          link(wallet.addressUrl, "Address"),
+        );
+      }).catch(() => {
+        arkadeStatus.textContent = "The Arkade wallet could not be loaded.";
+      });
+
+      function link(href, label) {
+        const anchor = document.createElement("a");
+        anchor.href = href;
+        anchor.textContent = label;
+        anchor.target = "_blank";
+        anchor.rel = "noreferrer";
+        return anchor;
+      }
+
+      const out = document.querySelector("#out");
+      const show = (value) => { out.textContent = JSON.stringify(value, null, 2); };
+      let paymentHash = "";
+      let macaroon = "";
+      let capSats = 0n;
+      let maxAmount = 0n;
+
+      document.querySelector("#deploy").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(event.target);
+        capSats = BigInt(data.get("capSats"));
+        maxAmount = BigInt(data.get("maxAmount"));
+        const response = await fetch("/v1/agents", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            capSats: capSats.toString(),
+            maxAmount: maxAmount.toString(),
+            tokenIn: data.get("tokenIn"),
+            tokenOut: data.get("tokenOut"),
+          }),
+        });
+        const body = await response.json();
+        paymentHash = body.challenge.paymentHash;
+        macaroon = body.challenge.macaroon;
+        document.querySelector("#invoice").textContent = body.challenge.invoiceKind + " invoice for " + body.challenge.invoiceSats + " sats";
+        document.querySelector("#pay").hidden = false;
+        show(body);
+      });
+
+      document.querySelector("#demoPay").addEventListener("click", async () => {
+        const response = await fetch("/v1/agents/" + paymentHash + "/demo-pay", { method: "POST" });
+        const body = await response.json();
+        if (body.preimage) document.querySelector("#preimage").value = body.preimage;
+        show(body);
+      });
+
+      document.querySelector("#redeem").addEventListener("click", async () => {
+        const preimage = document.querySelector("#preimage").value.trim();
+        const response = await fetch("/v1/agents/redeem", {
+          method: "POST",
+          headers: { authorization: "L402 " + macaroon + ":" + preimage },
+        });
+        const body = await response.json();
+        if (response.ok) document.querySelector("#agent").hidden = false;
+        show(body);
+      });
+
+      async function post(path, payload) {
+        const response = await fetch(path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        show(await response.json());
+      }
+
+      document.querySelector("#allowSpend").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/spend", { sats: "1000" }));
+      document.querySelector("#rejectSpend").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/spend", { sats: (capSats + 1n).toString() }));
+      document.querySelector("#allowSwap").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/swap", { amount: "1000" }));
+      document.querySelector("#rejectSwap").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/swap", { amount: (maxAmount + 1n).toString() }));
+    </script>
+  </body>
+</html>
