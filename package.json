@@ -4,7 +4,9 @@
   "private": true,
   "description": "Deploying agents on EVM using VTXO",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test test-js/*.test.ts",
     "demo": "node --disable-warning=ExperimentalWarning --experimental-strip-types src/demo.ts",
@@ -12,9 +14,13 @@
     "signet": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/signet.ts --deploy"
   },
   "dependencies": {
+    "@arkade-os/sdk": "^0.5.3",
+    "@arkade-os/swap": "^0.1.3",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
     "@tachibtc/tachi-sdk-ts": "^0.3.0",
+    "eventsource": "^3.0.7",
+    "nostr-tools": "^2.24.1",
     "viem": "^2.45.0"
   }
 }
