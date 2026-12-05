@@ -10,6 +10,8 @@ import { paymentHashOf, redeemL402 } from "../src/l402/redeem.ts";
 import { bloxFile } from "../src/bloxchain/file.ts";
 import { keyFromHex, prepareDeploy } from "../src/tachi/deploy.ts";
 import { quoteSwap } from "../src/uniswap/quote.ts";
+import { mapRecentTrades } from "../src/uniswap/recent.ts";
+import { formatEth } from "../src/uniswap/wallet.ts";
 import { VtxoEvm } from "../src/service.ts";
 import { maxGasFeeSats } from "@tachibtc/tachi-sdk-ts";
 
@@ -133,6 +135,23 @@ describe("uniswap and bloxchain", () => {
     assert.equal(called, false);
   });
 
+  it("keeps recent successful Trade API router swaps", () => {
+    const swaps = mapRecentTrades([
+      { hash: "0xabc", method: "execute", status: "ok", timestamp: "2026-12-06T14:52:21.000000Z" },
+      { hash: "0xdef", method: "execute", status: "error", timestamp: "2026-12-06T14:52:21.000000Z" },
+      { method: "approve", status: "ok", hash: "0x123" },
+    ]);
+    assert.equal(swaps.length, 1);
+    assert.equal(swaps[0].hash, "0xabc");
+    assert.equal(swaps[0].at, "2026-12-06 14:52:21 UTC");
+    assert.equal(swaps[0].url, "https://sepolia.basescan.org/tx/0xabc");
+  });
+
+  it("formats the agent wallet ether balance", () => {
+    assert.equal(formatEth(1_000_000_000_000_000_000n), "1");
+    assert.equal(formatEth(1_500_000_000_000_000n), "0.0015");
+  });
+
   it("writes a blox file only inside the max and only with a signature", () => {
     assert.throws(() =>
       bloxFile({
@@ -199,5 +218,19 @@ describe("service", () => {
     assert.equal((await app.swap(paid.paymentHash, 1n)).decision, "allow");
     assert.equal((await app.swap(paid.paymentHash, 1_000_001n)).decision, "reject");
     await assert.rejects(() => app.redeem("L402 not-a-token:00"));
+  });
+
+  it("treats the Arkade self payment as the Lightning 402 and authorizes the deploy", async () => {
+    const app = new VtxoEvm({ issuer: new MemoryIssuer(), rootKey: root });
+    const { challenge } = await app.requestDeploy({
+      capSats: 50_000n,
+      maxAmount: 1_000_000n,
+      tokenIn: BASE_SEPOLIA.usdc,
+      tokenOut: BASE_SEPOLIA.weth,
+      router: BASE_SEPOLIA.router,
+    });
+    const paid = await app.deployAfterPayment(challenge.paymentHash);
+    assert.equal(paid.status, "authorized");
+    assert.equal((await app.deployAfterPayment(challenge.paymentHash)).status, "authorized");
   });
 });

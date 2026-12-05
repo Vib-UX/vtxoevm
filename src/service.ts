@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { isAddress, keccak256, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { actionHash, BASE_SEPOLIA, DEPLOY_INVOICE_SATS } from "./constants.ts";
 import { LndIssuer, MemoryIssuer, type InvoiceIssuer } from "./l402/issuer.ts";
 import { mintMacaroon } from "./l402/macaroon.ts";
@@ -169,6 +170,16 @@ export class VtxoEvm {
     if (redeemed.caveats.initCodeHash !== record.initCodeHash) throw new HttpError(402, "init code caveat does not match");
     if (redeemed.caveats.actionHash !== record.actionHash) throw new HttpError(402, "action caveat does not match");
     if (redeemed.caveats.capSats !== BigInt(record.capSats)) throw new HttpError(402, "cap caveat does not match");
+    return this.#publish(record);
+  }
+
+  /** Deploys the mandate after the Arkade wallet pays the Lightning 402 request. */
+  async deployAfterPayment(paymentHash: string): Promise<AgentRecord> {
+    return this.#publish(this.get(paymentHash));
+  }
+
+  async #publish(record: AgentRecord): Promise<AgentRecord> {
+    if (record.status !== "payment_required") return record;
     const initCode = this.#initCode.get(record.paymentHash);
     if (!initCode) throw new HttpError(500, "init code is missing");
     if (this.#tachiKey) {
@@ -281,15 +292,29 @@ export class VtxoEvm {
   }
 }
 
+function envValue(name: string): string {
+  let value = process.env[name]?.trim() ?? "";
+  if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+  return value;
+}
+
+function agentAddressFromEnv(): Hex | undefined {
+  const raw = envValue("AGENT_WALLET_KEY");
+  if (!raw) return undefined;
+  const key = (raw.startsWith("0x") ? raw : `0x${raw}`) as Hex;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(key)) return undefined;
+  return privateKeyToAccount(key).address;
+}
+
 export function serviceFromEnv(): VtxoEvm {
-  const tachi = process.env.TACHI_PRIVATE_KEY;
-  const swapper = process.env.SWAPPER as Hex | undefined;
-  const lndUrl = process.env.LND_REST_URL;
-  const lndMacaroon = process.env.LND_MACAROON;
+  const tachi = envValue("TACHI_PRIVATE_KEY");
+  const swapper = (envValue("SWAPPER") || agentAddressFromEnv()) as Hex | undefined;
+  const lndUrl = envValue("LND_REST_URL");
+  const lndMacaroon = envValue("LND_MACAROON");
   return new VtxoEvm({
     issuer: lndUrl && lndMacaroon ? new LndIssuer(lndUrl, lndMacaroon) : undefined,
     tachiKey: tachi ? keyFromHex(tachi) : undefined,
-    uniswapApiKey: process.env.UNISWAP_API_KEY,
+    uniswapApiKey: envValue("UNISWAP_API_KEY"),
     swapper: swapper && isAddress(swapper) ? swapper : undefined,
   });
 }

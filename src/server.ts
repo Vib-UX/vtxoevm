@@ -1,7 +1,11 @@
 import { createReadStream, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isAddress, type Hex } from "viem";
-import { BASE_SEPOLIA } from "./constants.ts";
+import { BASE_SEPOLIA, BASE_SEPOLIA_TOKENS } from "./constants.ts";
+import { arkadeBalance, lightningDepositStatus, openLightningDeposit, payRequestedByTachi } from "./arkade/receive.ts";
+import { recentTradeSwaps } from "./uniswap/recent.ts";
+import { tradeEthFor } from "./uniswap/execute.ts";
+import { agentWallet } from "./uniswap/wallet.ts";
 import { HttpError, serviceFromEnv, type VtxoEvm } from "./service.ts";
 
 loadEnv();
@@ -36,12 +40,44 @@ const server = createServer(async (request, response) => {
       createReadStream(new URL("../public/index.html", import.meta.url)).pipe(response);
       return;
     }
+    if (request.method === "GET" && url.pathname === "/v1/agent-wallet") {
+      send(response, 200, await agentWallet());
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/uniswap/trade") {
+      const body = await readJson(request);
+      const tokenOut = addressField(body.tokenOut, BASE_SEPOLIA.usdc);
+      const amount = body.amount === undefined ? undefined : bigintField(body, "amount");
+      send(response, 200, await tradeEthFor(tokenOut, amount));
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/uniswap/recent") {
+      send(response, 200, { swaps: await recentTradeSwaps() });
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/tokens") {
+      send(response, 200, BASE_SEPOLIA_TOKENS);
+      return;
+    }
     if (request.method === "GET" && url.pathname === "/v1/health") {
       send(response, 200, { name: "VtxoEVM", description: "Deploying agents on EVM using VTXO", demo });
       return;
     }
     if (request.method === "GET" && url.pathname === "/v1/arkade") {
-      send(response, 200, arkadeWallet());
+      send(response, 200, await arkadeWallet());
+      return;
+    }
+    if (request.method === "GET" && url.pathname === "/v1/arkade/deposit") {
+      send(response, 200, lightningDepositStatus() ?? { status: "idle" });
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/arkade/tachi-payment") {
+      send(response, 200, await payRequestedByTachi());
+      return;
+    }
+    if (request.method === "POST" && url.pathname === "/v1/arkade/deposit") {
+      const body = await readJson(request);
+      send(response, 200, await openLightningDeposit(bigintField(body, "sats")));
       return;
     }
     if (request.method === "POST" && url.pathname === "/v1/agents") {
@@ -72,6 +108,11 @@ const server = createServer(async (request, response) => {
       send(response, 200, app.get(one[1]));
       return;
     }
+    const deploy = url.pathname.match(/^\/v1\/agents\/([0-9a-f]{64})\/deploy$/);
+    if (request.method === "POST" && deploy) {
+      send(response, 200, tachiLinks(await app.deployAfterPayment(deploy[1])));
+      return;
+    }
     const spend = url.pathname.match(/^\/v1\/agents\/([0-9a-f]{64})\/spend$/);
     if (request.method === "POST" && spend) {
       const body = await readJson(request);
@@ -93,18 +134,27 @@ const server = createServer(async (request, response) => {
   }
 });
 
-function arkadeWallet(): Record<string, unknown> {
-  const address = process.env.ARKADE_ADDRESS ?? "";
+function tachiLinks(record: { contractAddress?: string; txHash?: string }): Record<string, unknown> {
+  const txHash = record.txHash?.replace(/^0x/, "");
+  return {
+    ...record,
+    contractUrl: record.contractAddress ? `https://signet.tachibtcscan.com/address/${record.contractAddress}` : undefined,
+    txUrl: txHash ? `https://signet.tachibtcscan.com/tx/${txHash}` : undefined,
+  };
+}
+
+async function arkadeWallet(): Promise<Record<string, unknown>> {
   const vtxo = process.env.ARKADE_VTXO ?? "";
-  const sats = process.env.ARKADE_DEPOSIT_SATS ?? "";
-  if (!address || !vtxo) return { attached: false };
+  if (!process.env.ARKADE_MNEMONIC && !process.env.ARKADE_ADDRESS) return { attached: false };
+  const live = await arkadeBalance();
   return {
     attached: true,
-    address,
-    sats,
+    address: live.address,
+    sats: live.sats,
+    available: live.available,
     vtxo,
-    addressUrl: `https://explorer.arkade.sh/address/${address}`,
-    depositUrl: `https://explorer.arkade.sh/tx/${vtxo}`,
+    addressUrl: `https://explorer.arkade.sh/address/${live.address}`,
+    depositUrl: vtxo ? `https://explorer.arkade.sh/tx/${vtxo}` : live.address && `https://explorer.arkade.sh/address/${live.address}`,
   };
 }
 

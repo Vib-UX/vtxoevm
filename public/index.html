@@ -10,11 +10,18 @@
       h1 { margin-bottom: 0.25rem; }
       p.lead { margin-top: 0; }
       form, section { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
+      [hidden] { display: none !important; }
       label { display: grid; gap: 0.25rem; font-size: 0.9rem; }
-      input, button { font: inherit; padding: 0.45rem 0.6rem; }
+      input, button, textarea, select { font: inherit; padding: 0.45rem 0.6rem; }
       button { width: fit-content; cursor: pointer; }
       pre { overflow: auto; padding: 0.75rem; background: #f4f4f1; }
-      .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      .row, .switch { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      .switch { overflow-x: auto; margin-top: 1.25rem; }
+      .switch button { border: 0; border-radius: 999px; background: #efefeb; }
+      .switch button[aria-pressed="true"] { background: #111; color: #fff; }
+      .card { border: 1px solid #e6e6e1; border-radius: 0.8rem; padding: 0.85rem 1rem; display: grid; gap: 0.5rem; }
+      .card h3 { margin: 0; font-size: 1rem; }
+      .plain { margin: 0; padding-left: 1.1rem; }
       a { color: inherit; }
     </style>
   </head>
@@ -22,39 +29,97 @@
     <h1>VtxoEVM</h1>
     <p class="lead">Deploying agents on EVM using VTXO</p>
     <p>A Lightning payment authorizes an agent. Tachi deploys the mandate and charges gas from virtual outputs. The agent can swap only inside that mandate.</p>
+    <nav class="switch" aria-label="Sections">
+      <button type="button" data-panel="launch" aria-pressed="true">Launch</button>
+      <button type="button" data-panel="agent" aria-pressed="false">Agent</button>
+      <button type="button" data-panel="signature" aria-pressed="false">Signature</button>
+    </nav>
+    <section id="panel-launch">
     <section id="arkade">
       <h2>Arkade wallet</h2>
       <p id="arkadeStatus">Checking the attached wallet.</p>
+      <form id="arkadeDeposit">
+        <label>Deposit sats <input name="sats" value="1000" /></label>
+        <button type="submit">Create Lightning invoice</button>
+        <p id="arkadeHelp" hidden>Pay this invoice from a Lightning wallet. Leave this page open. The balance updates when the payment lands.</p>
+        <textarea id="arkadeInvoice" hidden readonly rows="4"></textarea>
+        <p id="arkadeDepositStatus"></p>
+      </form>
     </section>
     <form id="deploy">
       <label>Sat cap <input name="capSats" value="50000" /></label>
       <label>Max swap amount <input name="maxAmount" value="1000000" /></label>
-      <label>Token in <input name="tokenIn" value="0x036CbD53842c5426634e7929541eC2318f3dCF7e" /></label>
-      <label>Token out <input name="tokenOut" value="0x4200000000000000000000000000000000000006" /></label>
+      <label>Token in <select name="tokenIn" id="tokenIn"></select></label>
+      <label>Token out <select name="tokenOut" id="tokenOut"></select></label>
       <button type="submit">Request deploy</button>
     </form>
     <section id="pay" hidden>
-      <h2>Payment required</h2>
+      <h2>Tachi requested VTXO payment via Lightning 402</h2>
       <p id="invoice"></p>
       <div class="row">
-        <button type="button" id="demoPay">Pay with the local wallet</button>
+        <button type="button" id="tachiPay">Pay from the Arkade wallet</button>
       </div>
-      <label>Preimage <input id="preimage" /></label>
-      <button type="button" id="redeem">Redeem and deploy</button>
-    </section>
-    <section id="agent" hidden>
-      <h2>Agent</h2>
-      <div class="row">
-        <button type="button" id="allowSpend">Spend 1000 sats</button>
-        <button type="button" id="rejectSpend">Spend over the cap</button>
-        <button type="button" id="allowSwap">Swap inside the max</button>
-        <button type="button" id="rejectSwap">Swap over the max</button>
-      </div>
+      <p id="tachiPayStatus"></p>
     </section>
     <pre id="out">Waiting.</pre>
+    </section>
+    <section id="panel-agent" hidden>
+      <h2>Agent</h2>
+      <article class="card">
+        <h3>Base Sepolia wallet</h3>
+        <p id="agentWallet">Checking the agent wallet.</p>
+        <div class="row">
+          <button type="button" id="agentTrade">Trade 0.001 ETH for WETH</button>
+        </div>
+        <p id="agentTradeStatus"></p>
+      </article>
+      <p id="agentEmpty">Launch an agent, then open this section.</p>
+      <div id="agentLive" hidden>
+        <article class="card">
+          <h3>Running</h3>
+          <p id="agentRunning"></p>
+        </article>
+        <article class="card">
+          <h3>Balance</h3>
+          <p id="agentBalance"></p>
+        </article>
+        <article class="card">
+          <h3>Uniswap Trade API</h3>
+          <p id="agentTradeApi"></p>
+          <div class="row">
+            <button type="button" id="allowSwap">Swap inside the max</button>
+            <button type="button" id="rejectSwap">Swap over the max</button>
+          </div>
+        </article>
+        <article class="card">
+          <h3>Trades</h3>
+          <ul id="agentTrades" class="plain"></ul>
+        </article>
+        <article class="card">
+          <h3>Transactions</h3>
+          <ul id="agentTxs" class="plain"></ul>
+          <div class="row">
+            <button type="button" id="allowSpend">Spend 1000 sats</button>
+            <button type="button" id="rejectSpend">Spend over the cap</button>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="panel-signature" hidden>
+      <h2>Signature</h2>
+      <p><strong>Not only Monad. Bitcoin is integrated.</strong></p>
+      <p>Bloxchain signs meta-transactions with EIP-712. The domain is Bloxchain 1.0.0, and the contract recovers the signer with ecrecover. Monad, chain 143, is one of the official networks.</p>
+      <p>VtxoEVM keeps that Ethereum signature and adds Bitcoin. Arkade pays the Lightning 402 request. Tachi signs the agent deploy with a Bitcoin Schnorr key and pays the gas from Signet virtual outputs. The Bloxchain file is still one signature, role LIGHTNING_AGENT, tied to the same action hash.</p>
+      <p>
+        <a href="https://docs.bloxchain.app/introduction/supported-networks">Supported networks</a>
+        ·
+        <a href="https://docs.bloxchain.app/protocol-reference/api-reference/meta-transactions">Meta-transactions</a>
+      </p>
+    </section>
     <script>
       const arkadeStatus = document.querySelector("#arkadeStatus");
-      fetch("/v1/arkade").then((response) => response.json()).then((wallet) => {
+
+      function renderArkade(wallet) {
         if (!wallet.attached) {
           arkadeStatus.textContent = "No Arkade wallet is attached.";
           return;
@@ -65,9 +130,208 @@
           document.createTextNode(" · "),
           link(wallet.addressUrl, "Address"),
         );
-      }).catch(() => {
-        arkadeStatus.textContent = "The Arkade wallet could not be loaded.";
+      }
+
+      function refreshArkade() {
+        return fetch("/v1/arkade").then((response) => response.json()).then(renderArkade).catch(() => {
+          arkadeStatus.textContent = "The Arkade wallet could not be loaded.";
+        });
+      }
+
+      refreshArkade();
+
+      const agentWalletLine = document.querySelector("#agentWallet");
+      function renderAgentWallet(wallet) {
+        agentWalletLine.replaceChildren(
+          document.createTextNode(wallet.eth + " ETH on Base Sepolia. "),
+          link(wallet.url, "Wallet"),
+        );
+      }
+      function refreshAgentWallet() {
+        return fetch("/v1/agent-wallet").then((response) => response.json()).then((wallet) => {
+          if (wallet.error) {
+            agentWalletLine.textContent = wallet.error;
+            return;
+          }
+          renderAgentWallet(wallet);
+        }).catch(() => {
+          agentWalletLine.textContent = "The agent wallet could not be loaded.";
+        });
+      }
+      refreshAgentWallet();
+
+      document.querySelector("#agentTrade").addEventListener("click", async () => {
+        const status = document.querySelector("#agentTradeStatus");
+        status.textContent = "Asking the Uniswap Trade API for an ETH to WETH quote.";
+        const response = await fetch("/v1/uniswap/trade", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tokenOut: "0x4200000000000000000000000000000000000006", amount: "1000000000000000" }),
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          status.textContent = body.error || "The trade did not send.";
+          return;
+        }
+        status.replaceChildren(
+          document.createTextNode("Traded 0.001 ETH for WETH with the Trade API. "),
+          link(body.url, "Transaction"),
+        );
+        fetchedTrades.unshift({ hash: body.hash, url: body.url, at: "just now" });
+        if (agentView) renderAgent();
+        refreshAgentWallet();
       });
+
+      function showPanel(name) {
+        for (const panel of ["launch", "agent", "signature"]) {
+          document.querySelector("#panel-" + panel).hidden = panel !== name;
+        }
+        for (const button of document.querySelectorAll(".switch button")) {
+          button.setAttribute("aria-pressed", button.dataset.panel === name ? "true" : "false");
+        }
+      }
+
+      document.querySelector(".switch").addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button?.dataset.panel) return;
+        showPanel(button.dataset.panel);
+        if (button.dataset.panel === "agent") watchTrades();
+      });
+
+      let agentView = null;
+      const trades = [];
+      const transactions = [];
+
+      function renderAgent() {
+        const empty = document.querySelector("#agentEmpty");
+        const live = document.querySelector("#agentLive");
+        if (!agentView) {
+          empty.hidden = false;
+          live.hidden = true;
+          return;
+        }
+        empty.hidden = true;
+        live.hidden = false;
+        document.querySelector("#agentRunning").replaceChildren(
+          document.createTextNode("This agent is " + agentView.status + ". "),
+          link(agentView.contractUrl, "Contract"),
+          document.createTextNode(" · "),
+          link(agentView.txUrl, "Deploy transaction"),
+        );
+        document.querySelector("#agentBalance").textContent = agentView.capSats + " sats are on this mandate.";
+        document.querySelector("#agentTradeApi").textContent = "Quote " + agentView.tokenIn + " to " + agentView.tokenOut + " through the Uniswap Trade API. The max is " + agentView.maxAmount + ". Recent swaps are fetched from the router that API uses.";
+        const tradeList = document.querySelector("#agentTrades");
+        tradeList.replaceChildren();
+        if (fetchedTrades.length === 0 && trades.length === 0) {
+          const none = document.createElement("li");
+          none.textContent = "Fetching recent Trade API swaps.";
+          tradeList.append(none);
+        }
+        for (const swap of fetchedTrades) {
+          const item = document.createElement("li");
+          item.append(document.createTextNode("Performed with the Trade API · " + swap.at + " "), link(swap.url, "Transaction"));
+          tradeList.append(item);
+        }
+        for (const trade of trades) {
+          const item = document.createElement("li");
+          item.textContent = trade;
+          tradeList.append(item);
+        }
+        const txList = document.querySelector("#agentTxs");
+        txList.replaceChildren();
+        for (const tx of transactions) {
+          const item = document.createElement("li");
+          item.append(document.createTextNode(tx.label + " · " + tx.detail + " "), link(tx.href, "Link"));
+          txList.append(item);
+        }
+      }
+
+      function rememberAgent(payment, deployed) {
+        const tokenIn = document.querySelector("#tokenIn");
+        const tokenOut = document.querySelector("#tokenOut");
+        agentView = {
+          status: deployed.status,
+          capSats: deployed.capSats,
+          maxAmount: deployed.maxAmount,
+          tokenIn: tokenIn.selectedOptions[0]?.textContent || "token",
+          tokenOut: tokenOut.selectedOptions[0]?.textContent || "token",
+          contractUrl: deployed.contractUrl,
+          txUrl: deployed.txUrl,
+        };
+        transactions.length = 0;
+        transactions.push(
+          { label: "Arkade payment", detail: payment.sats + " sats", href: payment.url },
+          { label: "Tachi deploy", detail: deployed.contractAddress, href: deployed.txUrl },
+        );
+        renderAgent();
+        watchTrades();
+      }
+
+      let fetchedTrades = [];
+      let tradeTimer = 0;
+
+      async function refreshTrades() {
+        try {
+          const response = await fetch("/v1/uniswap/recent");
+          const body = await response.json();
+          if (response.ok && Array.isArray(body.swaps)) fetchedTrades = body.swaps;
+        } catch {
+          // Keep the last fetched list.
+        }
+        renderAgent();
+      }
+
+      function watchTrades() {
+        if (!agentView) return;
+        clearInterval(tradeTimer);
+        refreshTrades();
+        tradeTimer = setInterval(refreshTrades, 15000);
+      }
+
+      const depositForm = document.querySelector("#arkadeDeposit");
+      const depositStatus = document.querySelector("#arkadeDepositStatus");
+      const invoiceBox = document.querySelector("#arkadeInvoice");
+      let depositTimer = 0;
+
+      depositForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const sats = new FormData(depositForm).get("sats");
+        depositStatus.textContent = "Asking Arkade for a Lightning invoice.";
+        const response = await fetch("/v1/arkade/deposit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sats }),
+        });
+        const body = await response.json();
+        if (!response.ok) {
+          depositStatus.textContent = body.error || "Invoice request failed.";
+          return;
+        }
+        invoiceBox.hidden = false;
+        invoiceBox.value = body.bolt11;
+        document.querySelector("#arkadeHelp").hidden = false;
+        show(body);
+        watchDeposit();
+      });
+
+      function watchDeposit() {
+        clearInterval(depositTimer);
+        depositTimer = setInterval(async () => {
+          const response = await fetch("/v1/arkade/deposit");
+          const body = await response.json();
+          if (body.status === "waiting") depositStatus.textContent = "Waiting for the Lightning payment.";
+          if (body.status === "claimed") {
+            depositStatus.textContent = "Paid. The wallet now has " + body.balance + " sats.";
+            clearInterval(depositTimer);
+            show(body);
+            refreshArkade();
+          }
+          if (body.status === "lapsed") {
+            depositStatus.textContent = "The invoice expired before it was paid.";
+            clearInterval(depositTimer);
+          }
+        }, 3000);
+      }
 
       function link(href, label) {
         const anchor = document.createElement("a");
@@ -78,16 +342,55 @@
         return anchor;
       }
 
+      const TOKENS = [
+        { symbol: "USDC", address: "0x036CbD53842c5426634e7929541eC2318f3dCF7e" },
+        { symbol: "WETH", address: "0x4200000000000000000000000000000000000006" },
+      ];
+
+      function fillTokens(tokens) {
+        for (const select of [document.querySelector("#tokenIn"), document.querySelector("#tokenOut")]) {
+          select.replaceChildren();
+          for (const token of tokens) {
+            const option = document.createElement("option");
+            option.value = token.address;
+            option.textContent = token.symbol;
+            select.append(option);
+          }
+        }
+        document.querySelector("#tokenIn").value = tokens[0].address;
+        const other = tokens.find((token) => token.address !== tokens[0].address) ?? tokens[0];
+        document.querySelector("#tokenOut").value = other.address;
+      }
+
+      fillTokens(TOKENS);
+      fetch("/v1/tokens").then((response) => response.ok ? response.json() : null).then((tokens) => {
+        if (Array.isArray(tokens) && tokens.length > 1) fillTokens(tokens);
+      }).catch(() => {});
+
+      fetch("/v1/arkade/deposit").then((response) => response.json()).then((body) => {
+        if (!body.bolt11) return;
+        invoiceBox.hidden = false;
+        invoiceBox.value = body.bolt11;
+        document.querySelector("#arkadeHelp").hidden = false;
+        if (body.status === "waiting") {
+          depositStatus.textContent = "Waiting for the Lightning payment.";
+          watchDeposit();
+        }
+      }).catch(() => {});
+
       const out = document.querySelector("#out");
       const show = (value) => { out.textContent = JSON.stringify(value, null, 2); };
       let paymentHash = "";
-      let macaroon = "";
       let capSats = 0n;
       let maxAmount = 0n;
 
       document.querySelector("#deploy").addEventListener("submit", async (event) => {
         event.preventDefault();
         const data = new FormData(event.target);
+        if (data.get("tokenIn") === data.get("tokenOut")) {
+          show({ error: "Choose two different tokens." });
+          return;
+        }
         capSats = BigInt(data.get("capSats"));
         maxAmount = BigInt(data.get("maxAmount"));
         const response = await fetch("/v1/agents", {
@@ -102,43 +405,64 @@
         });
         const body = await response.json();
         paymentHash = body.challenge.paymentHash;
-        macaroon = body.challenge.macaroon;
-        document.querySelector("#invoice").textContent = body.challenge.invoiceKind + " invoice for " + body.challenge.invoiceSats + " sats";
+        document.querySelector("#invoice").textContent = "Tachi requested a VTXO payment via Lightning 402. The Arkade wallet pays its own address.";
         document.querySelector("#pay").hidden = false;
         show(body);
       });
 
-      document.querySelector("#demoPay").addEventListener("click", async () => {
-        const response = await fetch("/v1/agents/" + paymentHash + "/demo-pay", { method: "POST" });
+      document.querySelector("#tachiPay").addEventListener("click", async () => {
+        const status = document.querySelector("#tachiPayStatus");
+        status.textContent = "Sending the VTXO payment Tachi requested via Lightning 402.";
+        const response = await fetch("/v1/arkade/tachi-payment", { method: "POST" });
         const body = await response.json();
-        if (body.preimage) document.querySelector("#preimage").value = body.preimage;
+        if (!response.ok) {
+          status.textContent = body.error || "The payment did not send.";
+          show(body);
+          return;
+        }
+        status.replaceChildren(
+          document.createTextNode("Paid. Tachi requested a VTXO payment via Lightning 402. "),
+          link(body.url, "Arkade transaction"),
+          document.createTextNode(" Deploying the contract on Tachi."),
+        );
         show(body);
+        const deployedResponse = await fetch("/v1/agents/" + paymentHash + "/deploy", { method: "POST" });
+        const deployed = await deployedResponse.json();
+        if (!deployedResponse.ok) {
+          status.append(document.createTextNode(" " + (deployed.error || "The contract did not deploy.")));
+          show({ payment: body, contract: deployed });
+          return;
+        }
+        status.replaceChildren(
+          document.createTextNode("Paid. Tachi requested a VTXO payment via Lightning 402. "),
+          link(body.url, "Arkade transaction"),
+          document.createTextNode(". Deployed on Tachi. "),
+          link(deployed.contractUrl, "Contract"),
+          document.createTextNode(" · "),
+          link(deployed.txUrl, "Transaction"),
+        );
+        show({ payment: body, contract: deployed });
+        rememberAgent(body, deployed);
+        refreshArkade();
       });
 
-      document.querySelector("#redeem").addEventListener("click", async () => {
-        const preimage = document.querySelector("#preimage").value.trim();
-        const response = await fetch("/v1/agents/redeem", {
-          method: "POST",
-          headers: { authorization: "L402 " + macaroon + ":" + preimage },
-        });
-        const body = await response.json();
-        if (response.ok) document.querySelector("#agent").hidden = false;
-        show(body);
-      });
-
-      async function post(path, payload) {
+      async function post(path, payload, label) {
         const response = await fetch(path, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(payload),
         });
-        show(await response.json());
+        const body = await response.json();
+        show(body);
+        const decision = body.decision || body.error || "done";
+        trades.unshift(label + ": " + decision + (body.reason ? " — " + body.reason : ""));
+        renderAgent();
       }
 
-      document.querySelector("#allowSpend").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/spend", { sats: "1000" }));
-      document.querySelector("#rejectSpend").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/spend", { sats: (capSats + 1n).toString() }));
-      document.querySelector("#allowSwap").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/swap", { amount: "1000" }));
-      document.querySelector("#rejectSwap").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/swap", { amount: (maxAmount + 1n).toString() }));
+      document.querySelector("#allowSpend").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/spend", { sats: "1000" }, "Spend 1000 sats"));
+      document.querySelector("#rejectSpend").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/spend", { sats: (capSats + 1n).toString() }, "Spend over the cap"));
+      document.querySelector("#allowSwap").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/swap", { amount: "1000" }, "Swap inside the max"));
+      document.querySelector("#rejectSwap").addEventListener("click", () => post("/v1/agents/" + paymentHash + "/swap", { amount: (maxAmount + 1n).toString() }, "Swap over the max"));
     </script>
   </body>
 </html>
