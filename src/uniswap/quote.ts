@@ -29,6 +29,32 @@ function headers(apiKey: string): HeadersInit {
   };
 }
 
+export const NATIVE_ETH = "0x0000000000000000000000000000000000000000" as Hex;
+
+export async function quoteExactInput(
+  args: { apiKey: string; swapper: Hex; tokenIn: Hex; tokenOut: Hex; amount: bigint; chainId?: number },
+  fetchImpl: typeof fetch = fetch,
+): Promise<Record<string, unknown>> {
+  const chainId = args.chainId ?? 84532;
+  const response = await fetchImpl(`${TRADE_API}/quote`, {
+    method: "POST",
+    headers: headers(args.apiKey),
+    body: JSON.stringify({
+      type: "EXACT_INPUT",
+      tokenIn: args.tokenIn,
+      tokenOut: args.tokenOut,
+      tokenInChainId: chainId,
+      tokenOutChainId: chainId,
+      amount: args.amount.toString(),
+      swapper: args.swapper,
+      slippageTolerance: 0.5,
+    }),
+  });
+  const body = (await response.json()) as Record<string, unknown>;
+  if (!response.ok) throw new Error(`Uniswap quote failed: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+}
+
 export async function quoteSwap(request: QuoteRequest, fetchImpl: typeof fetch = fetch): Promise<Record<string, unknown>> {
   assertSwapAmount(request.amount, request.parts.maxAmount);
   const response = await fetchImpl(`${TRADE_API}/quote`, {
