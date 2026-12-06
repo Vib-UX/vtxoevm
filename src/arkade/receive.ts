@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { configureEventSource, MnemonicIdentity, Wallet } from "@arkade-os/sdk";
 import { SQLiteContractRepository, SQLiteWalletRepository } from "@arkade-os/sdk/repositories/sqlite";
 import { createSwapClient } from "@arkade-os/swap";
@@ -6,6 +7,7 @@ import { createNodeSqlExecutor, swapDatabasePath } from "@arkade-os/swap/node";
 import { SQLiteAssetSwapRepository } from "@arkade-os/swap/repositories/sqlite";
 import { EventSource } from "eventsource";
 import { HttpError } from "../service.ts";
+import { projectRoot } from "../root.ts";
 import lightningCard from "./beta-solver.card.json" with { type: "json" };
 
 export type LightningDeposit = {
@@ -116,9 +118,9 @@ function ensureSession(): Promise<Session> {
 async function openSession(): Promise<Session> {
   const mnemonic = readMnemonic();
   configureEventSource((url: string) => new EventSource(url));
-  const dir = new URL("../../data/", import.meta.url);
+  const dir = process.env.VERCEL ? "/tmp/vtxoevm" : join(projectRoot(), "data");
   mkdirSync(dir, { recursive: true });
-  const walletDb = createNodeSqlExecutor(new URL("wallet.sqlite", dir).pathname);
+  const walletDb = createNodeSqlExecutor(join(dir, "wallet.sqlite"));
   const swapDb = createNodeSqlExecutor(swapDatabasePath("bitcoin"));
   const wallet = await Wallet.create({
     identity: MnemonicIdentity.fromMnemonic(mnemonic),

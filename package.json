@@ -22,5 +22,8 @@
     "eventsource": "^3.0.7",
     "nostr-tools": "^2.24.1",
     "viem": "^2.45.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

@@ -4,9 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>VtxoEVM</title>
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <meta property="og:title" content="VtxoEVM" />
+    <meta property="og:description" content="Deploying agents on EVM using VTXO" />
+    <meta property="og:image" content="/logo.jpg" />
     <style>
       :root { color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif; }
-      body { margin: 0 auto; max-width: 42rem; padding: 2rem 1.25rem 4rem; line-height: 1.45; }
+      body { margin: 0 auto; max-width: 42rem; padding: 2rem 1.25rem 4rem; line-height: 1.45; background: #fff; color: #1a1a1a; }
       h1 { margin-bottom: 0.25rem; }
       p.lead { margin-top: 0; }
       form, section { display: grid; gap: 0.75rem; margin-top: 1.5rem; }
@@ -28,7 +32,7 @@
   <body>
     <h1>VtxoEVM</h1>
     <p class="lead">Deploying agents on EVM using VTXO</p>
-    <p>A Lightning payment authorizes an agent. Tachi deploys the mandate and charges gas from virtual outputs. The agent can swap only inside that mandate.</p>
+    <p>A Lightning payment authorizes an agent. Tachi deploys the mandate and charges gas from virtual outputs. The mandate acts as a guardrail for the agent.</p>
     <nav class="switch" aria-label="Sections">
       <button type="button" data-panel="launch" aria-pressed="true">Launch</button>
       <button type="button" data-panel="agent" aria-pressed="false">Agent</button>

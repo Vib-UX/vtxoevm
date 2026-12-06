@@ -1,0 +1,8 @@
+{
+  "installCommand": "npm install && node scripts/patch-require-esm.mjs",
+  "functions": {
+    "src/server.ts": {
+      "includeFiles": "public/**"
+    }
+  }
+}

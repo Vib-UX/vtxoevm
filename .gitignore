@@ -16,3 +16,6 @@ data/
 node_modules/
 *.log
 node_modules
+.vercel
+.env
+.env.local

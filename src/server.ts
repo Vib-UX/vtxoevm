@@ -1,7 +1,9 @@
 import { createReadStream, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { join } from "node:path";
 import { isAddress, type Hex } from "viem";
 import { BASE_SEPOLIA, BASE_SEPOLIA_TOKENS } from "./constants.ts";
+import { projectRoot } from "./root.ts";
 import { arkadeBalance, lightningDepositStatus, openLightningDeposit, payRequestedByTachi } from "./arkade/receive.ts";
 import { recentTradeSwaps } from "./uniswap/recent.ts";
 import { tradeEthFor } from "./uniswap/execute.ts";
@@ -9,10 +11,16 @@ import { agentWallet } from "./uniswap/wallet.ts";
 import { HttpError, serviceFromEnv, type VtxoEvm } from "./service.ts";
 
 loadEnv();
+if (process.env.VERCEL) process.env.XDG_CONFIG_HOME ??= "/tmp/vtxoevm";
 
 const app = serviceFromEnv();
 const port = Number(process.env.PORT ?? 8787);
 const demo = process.env.VTXOEVM_DEMO === "1";
+const assets: Record<string, string> = {
+  "/logo.svg": "image/svg+xml",
+  "/logo.jpg": "image/jpeg",
+  "/banner.svg": "image/svg+xml",
+};
 
 function send(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -37,7 +45,13 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
     if (request.method === "GET" && url.pathname === "/") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      createReadStream(new URL("../public/index.html", import.meta.url)).pipe(response);
+      createReadStream(join(projectRoot(), "public", "index.html")).pipe(response);
+      return;
+    }
+    const asset = assets[url.pathname];
+    if (request.method === "GET" && asset) {
+      response.writeHead(200, { "content-type": asset, "cache-control": "no-cache" });
+      createReadStream(join(projectRoot(), "public", url.pathname.slice(1))).pipe(response);
       return;
     }
     if (request.method === "GET" && url.pathname === "/v1/agent-wallet") {
@@ -170,7 +184,7 @@ server.listen(port, () => {
 
 function loadEnv(): void {
   try {
-    const text = readFileSync(new URL("../.env", import.meta.url), "utf8");
+    const text = readFileSync(join(projectRoot(), ".env"), "utf8");
     for (const line of text.split("\n")) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;

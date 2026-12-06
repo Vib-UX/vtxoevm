@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import {
   buildCallTx,
@@ -14,6 +15,8 @@ import {
 } from "@tachibtc/tachi-sdk-ts";
 import { encodeDeployData, encodeFunctionData, type Hex } from "viem";
 import { TACHI_SIGNET } from "../constants.ts";
+import { projectRoot } from "../root.ts";
+import artifact from "./AgentMandate.artifact.json" with { type: "json" };
 
 export const mandateAbi = [
   {
@@ -51,9 +54,13 @@ export const swapGateAbi = [
 ] as const;
 
 export async function mandateBytecode(): Promise<Hex> {
-  const path = new URL("../../out/AgentMandate.sol/AgentMandate.json", import.meta.url);
-  const json = JSON.parse(await readFile(path, "utf8")) as { bytecode: { object: Hex } };
-  return json.bytecode.object;
+  try {
+    const path = join(projectRoot(), "out", "AgentMandate.sol", "AgentMandate.json");
+    const json = JSON.parse(await readFile(path, "utf8")) as { bytecode: { object: Hex } };
+    return json.bytecode.object;
+  } catch {
+    return artifact.bytecode.object as Hex;
+  }
 }
 
 export function mandateInitCode(bytecode: Hex, paymentHash: Hex, capSats: bigint, actionHash: Hex): Hex {
