@@ -70,7 +70,7 @@ export async function payRequestedByTachi(): Promise<TachiRequestedPayment> {
   if (!paid.txid) throw new HttpError(502, "Arkade accepted the payment without a transaction id");
   return {
     requestedBy: "Tachi",
-    note: "Tachi requested a VTXO payment via Lightning 402",
+    note: "Arkade pays the L402 invoice",
     from: address,
     to: address,
     sats: dust.toString(),

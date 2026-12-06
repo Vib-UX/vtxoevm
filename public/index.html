@@ -58,7 +58,7 @@
       <button type="submit">Request deploy</button>
     </form>
     <section id="pay" hidden>
-      <h2>Tachi requested VTXO payment via Lightning 402</h2>
+      <h2>L402 invoice</h2>
       <p id="invoice"></p>
       <div class="row">
         <button type="button" id="tachiPay">Pay from the Arkade wallet</button>
@@ -113,7 +113,7 @@
       <h2>Signature</h2>
       <p><strong>Not only Monad. Bitcoin is integrated.</strong></p>
       <p>Bloxchain signs meta-transactions with EIP-712. The domain is Bloxchain 1.0.0, and the contract recovers the signer with ecrecover. Monad, chain 143, is one of the official networks.</p>
-      <p>VtxoEVM keeps that Ethereum signature and adds Bitcoin. Arkade pays the Lightning 402 request. Tachi signs the agent deploy with a Bitcoin Schnorr key and pays the gas from Signet virtual outputs. The Bloxchain file is still one signature, role LIGHTNING_AGENT, tied to the same action hash.</p>
+      <p>VtxoEVM keeps that Ethereum signature and adds Bitcoin. Arkade pays the L402 invoice. Tachi signs the agent deploy with a Bitcoin Schnorr key and pays the gas from Signet virtual outputs. The Bloxchain file is still one signature, role LIGHTNING_AGENT, tied to the action hash.</p>
       <p>
         <a href="https://docs.bloxchain.app/introduction/supported-networks">Supported networks</a>
         ·
@@ -409,14 +409,14 @@
         });
         const body = await response.json();
         paymentHash = body.challenge.paymentHash;
-        document.querySelector("#invoice").textContent = "Tachi requested a VTXO payment via Lightning 402. The Arkade wallet pays its own address.";
+        document.querySelector("#invoice").textContent = "Arkade pays the L402 invoice.";
         document.querySelector("#pay").hidden = false;
         show(body);
       });
 
       document.querySelector("#tachiPay").addEventListener("click", async () => {
         const status = document.querySelector("#tachiPayStatus");
-        status.textContent = "Sending the VTXO payment Tachi requested via Lightning 402.";
+        status.textContent = "Arkade is paying the L402 invoice.";
         const response = await fetch("/v1/arkade/tachi-payment", { method: "POST" });
         const body = await response.json();
         if (!response.ok) {
@@ -425,7 +425,7 @@
           return;
         }
         status.replaceChildren(
-          document.createTextNode("Paid. Tachi requested a VTXO payment via Lightning 402. "),
+          document.createTextNode("Paid. Arkade paid the L402 invoice. "),
           link(body.url, "Arkade transaction"),
           document.createTextNode(" Deploying the contract on Tachi."),
         );
@@ -438,7 +438,7 @@
           return;
         }
         status.replaceChildren(
-          document.createTextNode("Paid. Tachi requested a VTXO payment via Lightning 402. "),
+          document.createTextNode("Paid. Arkade paid the L402 invoice. "),
           link(body.url, "Arkade transaction"),
           document.createTextNode(". Deployed on Tachi. "),
           link(deployed.contractUrl, "Contract"),

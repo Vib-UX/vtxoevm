@@ -6,20 +6,58 @@ A Lightning payment authorizes an agent. Tachi deploys that agent's mandate on B
 
 ## Flow
 
-1. `POST /v1/agents` returns HTTP 402 with a macaroon and an invoice. The macaroon caveats are the init-code hash, the sat cap, the action hash, and the invoice amount.
-2. The wallet pays the invoice. Arkade `pay` does this when the invoice is a real BOLT11. The local demo wallet does it when no Lightning node is configured.
+1. `POST /v1/agents` returns HTTP 402 with a macaroon and an L402 invoice. The macaroon caveats are the init-code hash, the sat cap, the action hash, and the invoice amount.
+2. Arkade pays the L402 invoice. The preimage comes back with the payment.
 3. `POST /v1/agents/redeem` with `Authorization: L402 <macaroon>:<preimage>` checks the signature and `sha256(preimage)`.
 4. With `TACHI_PRIVATE_KEY` set, the server deploys `AgentMandate` on Signet. The SDK spends Tachi virtual outputs for gas. Without the key, the payment is recorded as authorized and the init code is ready to deploy.
 5. A spend at or under the sat cap is allowed. A spend over the cap reverts with `OverCap`.
 6. A swap at or under `maxAmount` can be quoted from the Trade API. A larger amount is rejected before the request is sent, and `SwapGate` reverts with `OverMax` if it is called anyway.
+
+```mermaid
+sequenceDiagram
+  actor Person
+  participant App as VtxoEVM
+  participant Arkade
+  participant Tachi as Tachi Signet
+  participant Uni as Uniswap Trade API
+  participant Gate as SwapGate
+
+  Person->>App: POST /v1/agents
+  App-->>Person: 402, macaroon, L402 invoice
+  Person->>Arkade: Pay the L402 invoice
+  Arkade-->>App: Preimage
+  App->>App: Check the macaroon and the preimage
+  App->>Tachi: Deploy AgentMandate, gas from virtual outputs
+  Tachi-->>App: Contract address and transaction
+  Person->>App: Spend inside the sat cap
+  App->>Tachi: spend
+  Tachi-->>App: Remaining cap
+  Person->>App: Spend over the cap
+  Tachi-->>App: OverCap
+  Person->>App: Swap inside maxAmount
+  App->>Uni: POST /quote, then POST /swap
+  Uni-->>App: Universal Router calldata
+  Person->>Gate: Broadcast the Bloxchain file
+  Gate-->>Person: Settled, or OverMax
+```
+
+## Transactions
+
+| Where | What | Link |
+|---|---|---|
+| Arkade | Lightning deposit into the wallet | [88a88d2e…](https://explorer.arkade.sh/tx/88a88d2ebd93b192b4f357b5e4471104d60f06dd99e8e53f25f5cb3f06737b14) |
+| Arkade | Payment from the wallet before the Signet deploy | [ca430275…](https://explorer.arkade.sh/tx/ca430275c1ec2300044a224e719a8cedf8f986e390387b1323f613baccd6773f) |
+| Arkade | Wallet | [ark1qzp…yptm96jsllj](https://explorer.arkade.sh/address/ark1qzpq904am6clw3pgqwyh4p02708fy4xs0hcpwt7rwfdttuxsjamecnm44l2cveq8cnducupcu9jpuaq54h7vxayjwynydm8ywg9yptm96jsllj) |
+| Tachi | `AgentMandate` deploy on Signet | [b74adfd4…](https://signet.tachibtcscan.com/tx/b74adfd45ce25c117690255df9def00ee48fab196a70361d5739cf14c6184472) |
+| Tachi | Contract | [0xeea45d77…](https://signet.tachibtcscan.com/address/0xeea45d77cd31f7394dcc429a777331ad00fce6a5) |
+| Uniswap | 0.001 ETH to WETH on Base Sepolia, via the Trade API | [0x39b08fee…](https://sepolia.basescan.org/tx/0x39b08fee7a15aacef2fe1f0f30cc0641d885ab231e45276dddb21d50e7b85e94) |
+| Uniswap | Agent wallet | [0xAaa8c13a…](https://sepolia.basescan.org/address/0xAaa8c13a0F7FA92beD7f2BF79eBC42D9cC84387b) |
 
 ## What runs where
 
 The agent checks the macaroon, the preimage, the sat cap, and the swap max on its own.
 
 Tachi is the place the mandate is deployed. Gas comes from the sender's virtual outputs. The contract address and transaction hash are on the redeem response once a funded key is set. Explorer: [signet.tachibtcscan.com](https://signet.tachibtcscan.com).
-
-The local stand-in is the memory invoice, used when `LND_REST_URL` is unset. It is not a BOLT11 invoice, so Arkade cannot pay it. Set `LND_REST_URL` and `LND_MACAROON` and the 402 response carries a real invoice. Arkade pays that invoice with `payWithArkade` in `src/arkade/pay.ts`.
 
 The person broadcasts the Bloxchain file. The agent signs as the requester role `LIGHTNING_AGENT` and does not hold Owner, Broadcaster, or Recovery.
 
@@ -35,7 +73,6 @@ The demo prints one allowed spend, one over-cap rejection, one allowed swap, and
 
 ```bash
 cp .env.example .env
-# set VTXOEVM_DEMO=1 for the local pay button
 npm start
 ```
 
@@ -48,7 +85,6 @@ Open http://127.0.0.1:8787.
 | `LND_REST_URL`, `LND_MACAROON` | Invoice source. Arkade pays the BOLT11. |
 | `UNISWAP_API_KEY` | Trade API key. Stays on the server. |
 | `SWAPPER` | Address the quote names as `swapper`. Use the `SwapGate` once it is deployed. |
-| `VTXOEVM_DEMO` | `1` turns on the local pay button. Leave it unset when an LND node is issuing invoices. |
 
 Faucet for Signet coins: [faucet.tachibtc.com/signet](https://faucet.tachibtc.com/signet).
 
@@ -84,8 +120,8 @@ Feedback form: https://forms.gle/DKkTisEkeEeh7nay7
 
 ## Security
 
-The Tachi key and the Uniswap API key stay in the environment. The page never receives them. The demo payer can reveal a preimage only when `VTXOEVM_DEMO=1` and the invoice was created in memory.
+The Tachi key and the Uniswap API key stay in the environment. The page never receives them.
 
 `AgentMandate` will not record a spend above the remaining cap, and it will not record the same reference twice. `SwapGate` will not approve Permit2 for more than the requested amount, and that amount cannot exceed `maxAmount`. The gate checks the router selector and does not decode the inner Universal Router commands. The Permit2 allowance is the bound on what the router can pull from the gate.
 
-A memory invoice is a local payment hash. A Signet deploy needs a funded virtual output. Restarting the process drops unpaid challenges, because the macaroon root is generated at boot unless you keep the process up. The Bloxchain file still has to be broadcast by a person.
+A Signet deploy needs a funded virtual output. Restarting the process drops unpaid challenges, because the macaroon root is generated at boot unless you keep the process up. The Bloxchain file still has to be broadcast by a person.
